@@ -100,5 +100,5 @@ jobs:
         run: |
           git config user.name "MA Studio Bot"
           git config user.email "mastudio@users.noreply.github.com"
-          for p in cerebro-mastudio cola registro "produccion/*/guion.json" "produccion/*/clips.json" "produccion/*/entrega/*.json"; do git add $p 2>/dev/null || true; done
+          git add -A cerebro-mastudio cola registro produccion  # videos and work folders stay out (datos/.gitignore)
           git diff --cached --quiet || { git commit -qm "${PREVIA_MSG:-Video} $(date +%F)"; git pull -q --rebase --autostash && git push -q; }
