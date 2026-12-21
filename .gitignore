@@ -1,0 +1,5 @@
+credenciales/
+datos/
+__pycache__/
+scripts/node_modules/
+.playwright-mcp/

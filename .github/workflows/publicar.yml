@@ -1,0 +1,104 @@
+# Produce and publish today's short of MA Studio (Facebook Reel, Instagram Reel and Instagram Story) at ~19:00 Ecuador.
+# This repo is public (free Actions minutes); the private data lives in the repo named by vars.DATOS_REPO and is
+# checked out into ./datos with secrets.DATOS_PAT. Nothing private is printed: Claude's output goes to datos/registro.
+name: Publicar video
+
+on:
+  schedule:
+    - cron: "33 22 * * *"  # 17:33 Ecuador
+    - cron: "47 23 * * *"  # respaldo
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: "si = publicar aunque hoy ya figure en el registro"
+        default: "no"
+      previa:
+        description: "si = solo producir el video (sin publicar) y dejarlo como artefacto para revisarlo"
+        default: "no"
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TZ: America/Guayaquil
+      DATOS_REPO: ${{ vars.DATOS_REPO }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.DATOS_REPO }}
+          token: ${{ secrets.DATOS_PAT }}
+          path: datos
+
+      - id: registro
+        run: |
+          f="datos/registro/$(date +%F).md"
+          # GitHub's cron and its backup may both fire: only the first one publishes
+          if [ "${{ github.event.inputs.previa }}" != "si" ] && [ "${{ github.event.inputs.forzar }}" != "si" ] && grep -q "^## Publicado" "$f" 2>/dev/null; then
+            echo "hecho=si" >> "$GITHUB_OUTPUT"; echo "Hoy ya se publicó."
+          fi
+          # a cron that GitHub fires hours late (after 23:00 Ecuador) would publish late at night: skip it
+          h=$((10#$(date +%H)))
+          if [ "${{ github.event_name }}" = schedule ] && [ $h -lt 16 -o $h -ge 23 ]; then
+            echo "hecho=si" >> "$GITHUB_OUTPUT"; echo "Cron retrasado ($h h): no se publica."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.registro.outputs.hecho != 'si'
+        with:
+          node-version: "22"
+
+      - name: Preparar la máquina
+        if: steps.registro.outputs.hecho != 'si'
+        run: bash automatizacion/setup_ci.sh
+
+      - name: Credenciales
+        if: steps.registro.outputs.hecho != 'si'
+        env:
+          FB_PAGES: ${{ secrets.FB_PAGES }}
+        run: |
+          mkdir -p credenciales && chmod 700 credenciales
+          printf '%s' "$FB_PAGES" > credenciales/facebook.json && chmod 600 credenciales/*
+
+      - name: Claude produce y publica
+        if: steps.registro.outputs.hecho != 'si'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PREVIA: ${{ github.event.inputs.previa || 'no' }}
+        run: |
+          npm install -g @anthropic-ai/claude-code >/dev/null
+          mkdir -p datos/registro/claude
+          claude -p "$(cat automatizacion/prompt-diario.md)" \
+            --model claude-sonnet-5-5 \
+            --allowedTools "Bash,Read,Write,Edit,Glob,Grep,WebSearch,WebFetch" \
+            --max-turns 200 > "datos/registro/claude/$(date +%F).log" 2>&1 \
+            && echo "Claude terminó bien" || { echo "::error::Claude falló (detalle en el registro privado)"; exit 1; }
+
+      - name: Video de la vista previa
+        if: always() && github.event.inputs.previa == 'si'
+        uses: actions/upload-artifact@v4
+        with:
+          name: previa
+          path: datos/produccion/*/entrega/
+          retention-days: 7
+
+      - name: Guardar cambios
+        if: always() && steps.registro.outputs.hecho != 'si'
+        working-directory: datos
+        env:
+          PREVIA_MSG: ${{ github.event.inputs.previa == 'si' && 'Vista previa' || 'Video' }}
+        run: |
+          git config user.name "MA Studio Bot"
+          git config user.email "mastudio@users.noreply.github.com"
+          for p in cerebro-mastudio cola registro "produccion/*/guion.json" "produccion/*/clips.json" "produccion/*/entrega/*.json"; do git add $p 2>/dev/null || true; done
+          git diff --cached --quiet || { git commit -qm "${PREVIA_MSG:-Video} $(date +%F)"; git pull -q --rebase --autostash && git push -q; }
