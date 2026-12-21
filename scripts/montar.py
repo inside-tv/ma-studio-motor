@@ -65,13 +65,36 @@ run(FF, "-v", "error", "-y", *base, mixfx + f";[mx]{ln},aresample={SR}", "-ar", 
 FORMAT_TAGS = {"vertical", "smartphone video", "vertical video", "4k", "hd", "background", "stock footage"}
 def search(q):
     url = "https://pixabay.com/api/videos/?" + urllib.parse.urlencode({"key": KEY, "q": q, "per_page": 40, "safesearch": "true", "order": "popular"})
-    return json.load(urllib.request.urlopen(urllib.request.Request(url, headers=UA))).get("hits", [])
+    return json.load(urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30)).get("hits", [])
 # the salon's audience is mostly women: clips with men go last, clips tagged with women first
 MEN = {"man", "men", "boy", "guy", "male", "beard", "barber", "barbershop", "gentleman", "businessman"}
 WOMEN = {"woman", "women", "girl", "female", "lady", "bride"}
 # real footage only: illustrations, renders and abstract backgrounds go last (a rose drawing for «heat» was rejected)
 FAKE = {"illustration", "abstract", "animation", "animated", "3d", "render", "cartoon", "fractal", "digital", "particles",
-        "texture", "bokeh", "loop", "motion graphics", "flower", "rose", "smartphone", "phone", "cellphone"}
+        "texture", "bokeh", "loop", "motion graphics", "flower", "rose", "smartphone", "phone", "cellphone",
+        "blur", "blurred", "defocused", "grass", "nature", "leaf", "leaves", "plant", "black and white", "monochrome", "noir"}
+# Arturo (2026-12-21): clips «preferiblemente con colores vivos». Pixabay gives a thumbnail per clip: measure its colour
+# saturation (ffmpeg signalstats SATAVG, 0 = black and white) and take the first well-ranked clip that is vivid enough.
+VIVO, TOP = 18, 12
+def saturacion(hit):
+    t = next((hit["videos"][k].get("thumbnail") for k in ("medium", "small", "large", "tiny") if hit["videos"].get(k, {}).get("thumbnail")), None)
+    if not t: return None
+    try:
+        img = f"{CACHE}/thumb_{hit['id']}.jpg"
+        if not os.path.exists(img):
+            with urllib.request.urlopen(urllib.request.Request(t, headers=UA), timeout=20) as r: open(img, "wb").write(r.read())
+        o = subprocess.run([FF, "-v", "info", "-i", img, "-vf", "signalstats,metadata=print:key=lavfi.signalstats.SATAVG", "-f", "null", "-"],
+                           capture_output=True, text=True, timeout=30).stderr
+        return float(o.split("lavfi.signalstats.SATAVG=")[1].split()[0])
+    except Exception: return None
+def vivo(hits):
+    best, best_s = hits[0], -1.0
+    for h in hits[:TOP]:
+        s = saturacion(h)
+        if s is None: continue
+        if s >= VIVO: return h
+        if s > best_s: best, best_s = h, s
+    return best
 def rank(h, q):
     v = h["videos"].get("large") or h["videos"].get("medium") or {}
     tags = [x.strip().lower() for x in h.get("tags", "").split(",") if x.strip().lower() not in FORMAT_TAGS]
@@ -83,7 +106,7 @@ def fetch(hit):
     v = hit["videos"]; f = next(v[k] for k in ("large", "medium", "small") if v.get(k, {}).get("url"))
     p = f"{CACHE}/{hit['id']}_{f['width']}.mp4"
     if not os.path.exists(p):
-        with urllib.request.urlopen(urllib.request.Request(f["url"], headers=UA)) as r, open(p + ".part", "wb") as o: o.write(r.read())
+        with urllib.request.urlopen(urllib.request.Request(f["url"], headers=UA), timeout=120) as r, open(p + ".part", "wb") as o: o.write(r.read())
         os.rename(p + ".part", p)
     return p
 
@@ -104,7 +127,7 @@ for i, q in enumerate(G["clips"]):
                 if qq != q: print(f"«{q}» sin clips en Pixabay: uso «{qq}»")
                 break
         if not hits: sys.exit(f"Pixabay no tiene clips para «{q}»: cambia la búsqueda en el guion")
-        hit = hits[0]; used.add(hit["id"])
+        hit = vivo([h for h in hits if not rank(h, q)[0]] or hits); used.add(hit["id"])
         choice.append({"busqueda": q, "pixabay_id": hit["id"], "autor": hit.get("user"), "url": hit.get("pageURL"), "videos": hit["videos"], "dur": hit["duration"]})
     src, seg = fetch(hit), f"{WD}/clips/{i:02d}.mp4"
     start = max(0.0, min(1.0, hit["duration"] - (b - a)))

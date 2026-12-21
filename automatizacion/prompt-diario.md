@@ -20,6 +20,8 @@ Todo se escribe en **español**.
 - Solo clips de Pixabay (los elige `montar.py`). Nunca material de otras cuentas.
 - **Clips con mujeres y sin marcas** (Arturo, 2026-12-20): el público del salón son mujeres. Nada de hombres ni barberías, y nada
   con logotipos o nombres de marcas visibles (secadoras, frascos, ropa).
+- **Clips con colores vivos** (Arturo, 2026-12-21): luminosos y alegres. Nada en blanco y negro, sombrío, dramático, borroso ni
+  de tonos apagados o grises. `montar.py` ya mide el color de cada clip; tú lo confirmas en los fotogramas.
 - **Una sola publicación por ejecución.** Si algo falla, no publiques a medias: registra el error y termina.
 - Nunca imprimas tokens ni el contenido de `credenciales/`.
 
@@ -29,6 +31,9 @@ revise) y escribe además `entrega/es.json` con los metadatos del paso 7. **No p
 usa la sección `## Vista previa` (nunca `## Publicado`). Si la carpeta de producción del tema ya existe con `guion.json`, reutilízala.
 
 ## Pasos
+0. **Video ya aprobado**: si alguna carpeta `datos/produccion/*/entrega/` tiene un archivo `APROBADO` y ese video aún no está en
+   `## Publicado` de ningún registro, **publica ese `es.mp4` tal cual** con su `es.json` (pasos 7 y 8, marcando su tema como hecho
+   en la cola) y borra el archivo `APROBADO`. No produzcas otro video hoy.
 1. **Contexto**: lee `datos/cerebro-mastudio/01 Estrategia.md`, `datos/cerebro-mastudio/02 Aprendizajes.md`, `datos/cola/temas.json` y las 5 notas
    más recientes de `datos/cerebro-mastudio/Shorts/`.
 2. **Tema**: el primer item `pendiente` de la cola. **Cabello y uñas son el corazón de la marca**:
@@ -45,7 +50,7 @@ usa la sección `## Vista previa` (nunca `## Publicado`). Si la carpeta de produ
    - `hook` ≤ 8 palabras. `hi` = 2–4 palabras clave (minúsculas, tal como aparecen).
    - `clips`: una búsqueda **en inglés** por línea, 2–3 palabras visuales y concretas, **casi siempre con `woman`** (`"woman manicure"`, `"nail polish"`,
      `"woman hair salon"`, `"woman long hair"`, `"woman hair dryer"`, `"makeup"`, `"lipstick"`, `"makeup brush"`,
-     `"eyeshadow"`, `"skincare"`, `"face cream"`, `"facial mask"`, `"sunscreen"`, `"spa"`). Evita palabras abstractas.
+     `"eyeshadow"`, `"skincare"`, `"face cream"`, `"facial mask"`, `"sunscreen"`, `"spa"`). Evita palabras abstractas y las que suelen dar clips sombríos («dark», «sad», «portrait»).
    - `titulo`: ≤ 100 caracteres con 2–3 hashtags del tema. `fuentes`: lista con url, nivel y qué respalda (vacía si no aplica).
 5. **Produce**: `bash automatizacion/producir.sh datos/produccion/<carpeta>` (crea `datos/produccion/<carpeta>/entrega/es.mp4`).
 6. **Control de calidad**:
@@ -53,6 +58,7 @@ usa la sección `## Vista previa` (nunca `## Publicado`). Si la carpeta de produ
    - Extrae 4 fotogramas (`scripts/node_modules/ffmpeg-static/ffmpeg -ss T -i video -frames:v 1 -vf scale=360:-1 x.png`) y míralos
      con Read: textos legibles, nada tapado, y **el fondo tiene que ver con lo que se dice** (uñas con uñas, maquillaje con maquillaje, piel con piel), **sin hombres y sin marcas visibles**.
      Si un clip no encaja, cambia esa búsqueda en `clips`, borra `clips.json` y vuelve a producir (máximo 2 veces).
+     También cambia los clips en blanco y negro, oscuros, borrosos o apagados (regla de colores vivos).
 7. **Publica**:
    - Metadatos en `entrega/es.json`: `title` y `description` (2–3 frases con el consejo clave, una línea en blanco y **8–12 hashtags**; nada más: sin fuentes,
      enlaces ni créditos —la música es CC0—). Hashtags, en este orden:
